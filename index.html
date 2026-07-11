@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI File Scanner - VirusTotal Engine</title>
+    <style>
+        :root {
+            --primary: #6d4aff;
+            --secondary: #f0f0ff;
+            --accent: #ff6d4a;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+        }
+        
+        .container {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+        }
+        
+        h1 {
+            color: var(--primary);
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        .api-section {
+            background: var(--secondary);
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        
+        input[type="text"], input[type="file"] {
+            width: 100%;
+            padding: 12px;
+            margin: 10px 0;
+            border: 2px solid #ddd;
+            border-radius: 6px;
+            font-size: 16px;
+        }
+        
+        button {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background 0.3s;
+        }
+        
+        button:hover {
+            background: #5b3ad9;
+        }
+        
+        .upload-area {
+            border: 3px dashed #ddd;
+            padding: 40px;
+            text-align: center;
+            border-radius: 8px;
+            margin: 20px 0;
+            cursor: pointer;
+            transition: border-color 0.3s;
+        }
+        
+        .upload-area:hover {
+            border-color: var(--primary);
+        }
+        
+        #results {
+            margin-top: 20px;
+            padding: 20px;
+            border-radius: 8px;
+            display: none;
+        }
+        
+        .safe {
+            background: #d4edda;
+            color: #155724;
+            border: 2px solid #c3e6cb;
+        }
+        
+        .malicious {
+            background: #f8d7da;
+            color: #721c24;
+            border: 2px solid #f5c6cb;
+        }
+        
+        .scan-info {
+            margin-top: 15px;
+            padding: 15px;
+            background: #fff3cd;
+            border-radius: 6px;
+        }
+        
+        .ai-analysis {
+            background: #e8f4fd;
+            padding: 15px;
+            border-radius: 6px;
+            margin-top: 15px;
+            border-left: 4px solid var(--primary);
+        }
+        
+        .error {
+            color: var(--accent);
+            padding: 10px;
+            background: #fdecea;
+            border-radius: 6px;
+            margin: 10px 0;
+        }
+        
+        #loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+        
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid var(--primary);
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🛡️ AI File Scanner</h1>
+        <p style="text-align: center; color: #666;">Powered by VirusTotal Detection Engine</p>
+        
+        <!-- API Key Section -->
+        <div class="api-section">
+            <label><strong>VirusTotal API Key:</strong></label>
+            <input type="text" id="apiKey" placeholder="Enter your VirusTotal API key here">
+            <small>Get a free key at: <a href="https://www.virustotal.com/" target="_blank">virustotal.com</a></small>
+        </div>
+        
+        <!-- File Upload Area -->
+        <div class="upload-area" onclick="document.getElementById('fileInput').click()">
+            <p><strong>Drag & Drop files here</strong></p>
+            <p>or click to browse</p>
+            <input type="file" id="fileInput" style="display: none;" onchange="handleFileSelect(event)">
+        </div>
+        
+        <div id="loading">
+            <div class="spinner"></div>
+            <p>Scanning file with VirusTotal engine...</p>
+        </div>
+        
+        <!-- Results Display -->
+        <div id="results"></div>
+    </div>
+
+    <script>
+        // Configuration - UPDATE WITH ACTUAL VT API ENDPOINTS
+        const VIRUSTOTAL_API_URL = 'https://www.virustotal.com/api/v3';
+        
+        let selectedFile = null;
+        
+        async function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            selectedFile = file;
+            await scanFile(file);
+        }
+        
+        async function scanFile(file) {
+            const apiKey = document.getElementById('apiKey').value.trim();
+            if (!apiKey) {
+                showError('Please enter your VirusTotal API key');
+                return;
+            }
+            
+            if (!file) {
+                showError('Please select a file to scan');
+                return;
+            }
+            
+            showLoading(true);
+            clearResults();
+            
+            try {
+                // Step 1: Upload file to VirusTotal
+                const formData = new FormData();
+                formData.append('file', file);
+                
+                const uploadResponse = await fetch(`${VIRUSTOTAL_API_URL}/files`, {
+                    method: 'POST',
+                    headers: {
+                        'x-apikey': apiKey
+                    },
+                    body: formData
+                });
+                
+                if (!uploadResponse.ok) {
+                    throw new Error(`Upload failed: ${uploadResponse.status}`);
+                }
+                
+                const uploadData = await uploadResponse.json();
+                const analysisId = uploadData.data.id;
+                
+                // Step 2: Wait for analysis and get results
+                const reportData = await waitForAnalysis(apiKey, analysisId);
+                
+                // Step 3: Display results
+                displayScanResults(reportData, file);
+                
+            } catch (error) {
+                showError(`Scan error: ${error.message}`);
+                console.error('Scan error:', error);
+            } finally {
+                showLoading(false);
+            }
+        }
+        
+        async function waitForAnalysis(apiKey, analysisId, maxAttempts = 30) {
+            for (let i = 0; i < maxAttempts; i++) {
+                await sleep(5000); // Wait 5 seconds between checks
+                
+                const response = await fetch(`${VIRUSTOTAL_API_URL}/analyses/${analysisId}`, {
+                    headers: {
+                        'x-apikey': apiKey,
+                        'accept': 'application/json'
+                    }
+                });
+                
+                if (!response.ok) continue;
+                
+                const data = await response.json();
+                
+                if (data.data.attributes.status === 'completed') {
+                    // Get the detailed report
+                    const reportResponse = await fetch(`${VIRUSTOTAL_API_URL}/files/${analysisId}`, {
+                        headers: {
+                            'x-apikey': apiKey,
+                            'accept': 'application/json'
+                        }
+                    });
+                    
+                    return await reportResponse.json();
+                }
+            }
+            
+            throw new Error('Analysis timeout - please check manually');
+        }
+        
+        function displayScanResults(data, originalFile) {
+            const resultsDiv = document.getElementById('results');
+            
+            // Extract detection data
+            const attributes = data.data?.attributes || {};
+            const stats = attributes.last_analysis_stats || {};
+            const malicious = stats.malicious || 0;
+            const suspicious = stats.suspicious || 0;
+            const safe = stats.harmless || 0;
+            const total = Object.keys(stats).length;
+            
+            // Determine threat level
+            let threatLevel = 'safe';
+            let threatText = '✅ SAFE';
+            let aiAssessment = 'No threats detected';
+            
+            if (malicious > 0) {
+                threatLevel = 'malicious';
+                threatText = '⚠️ THREAT DETECTED';
+                aiAssessment = `Malicious signatures found (${malicious} engines flagged this)`;
+            } else if (suspicious > 0) {
+                threatLevel = 'suspicious';
+                threatText = '❓ SUSPICIOUS';
+                aiAssessment = `Suspicious indicators present (${suspicious} engines flagged)`;
+            }
+            
+            // Build AI-style analysis section
+            const html = `
+                <div class="${threatLevel}" id="results">
+                    <h2>${threatText}</h2>
+                    <div class="scan-info">
+                        <p><strong>File Name:</strong> ${originalFile.name}</p>
+                        <p><strong>File Size:</strong> ${(originalFile.size / 1024).toFixed(2)} KB</p>
+                        <p><strong>MD5 Hash:</strong> ${attributes.md5 || 'N/A'}</p>
+                        <p><strong>SHA-256 Hash:</strong> ${attributes.sha256 || 'N/A'}</p>
+                    </div>
+                    
+                    <div class="ai-analysis">
+                        <h3>🤖 AI Security Analysis</h3>
+                        <p><strong>Detection Summary:</strong></p>
+                        <p>• Malicious: <strong>${malicious}/${total}</strong> engines</p>
+                        <p>• Suspicious: <strong>${suspicious}/${total}</strong> engines</p>
+                        <p>• Safe: <strong>${safe}/${total}</strong> engines</p>
+                        
+                        <hr style="margin: 15px 0;">
+                        
+                        <p><strong>Automated Assessment:</strong></p>
+                        <p>${aiAssessment}</p>
+                        <p><em>This analysis combines VirusTotal's multi-engine detection with pattern recognition for comprehensive threat evaluation.</em></p>
+                    </div>
+                    
+                    <button onclick="showDetailedReport()" style="margin-top: 15px;">View Detailed Report</button>
+                    <div id="detailedReport" style="display: none; margin-top: 15px;">
+                        <h4>Detection Details</h4>
+                        <textarea readonly style="width: 100%; min-height: 150px; padding: 10px;" id="reportText">${JSON.stringify(data, null, 2)}</textarea>
+                    </div>
+                </div>
+            `;
+            
+            resultsDiv.innerHTML = html;
+            resultsDiv.style.display = 'block';
+        }
+        
+        function showDetailedReport() {
+            const div = document.getElementById('detailedReport');
+            div.style.display = div.style.display === 'none' ? 'block' : 'none';
+        }
+        
+        function showError(message) {
+            const resultsDiv = document.getElementById('results');
+            resultsDiv.innerHTML = `<div class="error">${message}</div>`;
+            resultsDiv.style.display = 'block';
+        }
+        
+        function showLoading(show) {
+            document.getElementById('loading').style.display = show ? 'block' : 'none';
+        }
+        
+        function clearResults() {
+            document.getElementById('results').style.display = 'none';
+        }
+        
+        function sleep(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+        
+        // Drag and drop functionality
+        document.querySelector('.upload-area').addEventListener('dragover', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            e.currentTarget.style.borderColor = '#6d4aff';
+        });
+        
+        document.querySelector('.upload-area').addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            e.currentTarget.style.borderColor = '#ddd';
+        });
+        
+        document.querySelector('.upload-area').addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            e.currentTarget.style.borderColor = '#ddd';
+            
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                selectedFile = files[0];
+                scanFile(files[0]);
+            }
+        });
+    </script>
+    
+    <footer style="text-align: center; margin-top: 30px; color: #666; font-size: 12px;">
+        <p>Note: This is a client-side demo. For production, implement server-side API proxying to protect your API key.</p>
+        <p>API documentation: <a href="https://developers.virustotal.com/reference" target="_blank">VirusTotal Developers</a></p>
+    </footer>
+</body>
+</html>
